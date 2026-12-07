@@ -80,7 +80,10 @@ body.go #bar{opacity:1}
 #cols.open{display:flex}
 #cols b{width:22px;height:22px;border-radius:50%;background:var(--c);cursor:pointer}
 #cols b.on{box-shadow:0 0 0 2px #141518,0 0 0 3.5px #fff}
-#crossBtn{font:inherit;font-size:12px;font-weight:600;color:var(--ink);background:#22242a;border:0;border-radius:999px;padding:9px 13px;cursor:pointer;white-space:nowrap}
+#crossBtn,#saveBtn{font:inherit;font-size:12px;font-weight:600;color:var(--ink);background:#22242a;border:0;border-radius:999px;padding:9px 13px;cursor:pointer;white-space:nowrap}
+#btns{display:flex;gap:6px;align-items:center}
+#saveBtn{display:flex;align-items:center;gap:6px}
+#saveBtn svg{width:13px;height:13px}
 #crossBtn.on{background:#ff4d4d;color:#fff}
 #toast{position:fixed;top:calc(14px + env(safe-area-inset-top));left:50%;transform:translate(-50%,-70px);background:#ff4d4d;color:#fff;font-size:13px;font-weight:600;padding:9px 16px;border-radius:999px;z-index:150;transition:transform .4s cubic-bezier(.2,1.4,.3,1)}
 #toast.show{transform:translate(-50%,0)}
@@ -118,7 +121,7 @@ body.go #bar{opacity:1}
     <div id="arrow"><svg viewBox="0 0 16 16"><path d="M1 1 L15 8 L1 15 L4 8 Z" fill="#2dff7a"/></svg><b id="arrowT"></b></div>
     <div id="notes"></div><div id="ghost"></div>
   </section>
-  <div id="bar"><span id="sleep">Sleep –</span><div id="mid"><span id="hintTxt">Tap an hour to plan</span><div id="cols"></div></div><button id="crossBtn">Cross out</button></div>
+  <div id="bar"><span id="sleep">Sleep –</span><div id="mid"><span id="hintTxt">Tap an hour to plan</span><div id="cols"></div></div><div id="btns"><button id="saveBtn" aria-label="Save day as image"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/></svg>Save</button><button id="crossBtn">Cross out</button></div></div>
 </main>
 <div id="toast"></div>
 <script>
@@ -287,6 +290,60 @@ load(); dateLabel(); paintCross(); sleepChip(); addEventListener('resize',measur
     cx.clearRect(kr.x,kr.y,kr.w,kr.h);                                      // time-bar keep-out
   })(0);
 }
+
+/* ---------- save the day as a clean image ---------- */
+function snapshot(){
+  const W=1080,HT=1920,P=72,top=250,bot=130,PW=190,rh=(HT-top-bot-24)/24;
+  const F='-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif';
+  const cv=document.createElement('canvas'); cv.width=W; cv.height=HT; const c=cv.getContext('2d');
+  const rr=(x,y,w,h,r)=>{c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()};
+  c.fillStyle='#0b0b0d'; c.fillRect(0,0,W,HT); c.textBaseline='middle';
+  // header
+  c.textAlign='left'; c.fillStyle='#7a7d86'; c.font='600 26px '+F; try{c.letterSpacing='8px'}catch(e){} c.fillText('PLAN',P,92); try{c.letterSpacing='0px'}catch(e){}
+  c.fillStyle='#f2f2f3'; c.font='700 64px '+F; c.fillText($('#date').textContent,P,155);
+  c.textAlign='right'; c.font='700 34px '+F; c.fillStyle=$('#sleep').classList.contains('none')?'#ff6b5e':'#6ea8ff'; c.fillText($('#sleep').textContent,W-P,155);
+  // hour pill
+  rr(P,top,PW,24*rh+24,PW/2); c.fillStyle='#0b0b0d'; c.fill(); c.strokeStyle='#34363d'; c.lineWidth=3; c.stroke();
+  c.textAlign='center';
+  for(let i=0;i<24;i++){ const cy=top+12+i*rh+rh/2, cx=P+PW/2, x=crossed.includes(i);
+    c.font='500 32px '+F; c.fillStyle=x?'#55585f':'#d9dbe0'; c.fillText(hh(i),cx,cy);
+    if(x){ c.strokeStyle='#ff4d4d'; c.lineWidth=4; c.lineCap='round'; c.beginPath(); c.moveTo(cx-48,cy+6); c.lineTo(cx+48,cy-6); c.stroke(); } }
+  // blocks
+  const x0=P+PW+44, lx=x0+50, yB=top+12;
+  [...blocks].sort((a,b)=>a.s-b.s).forEach(b=>{
+    const y=yB+b.s*rh/2, h=(b.e-b.s)*rh/2;
+    c.save(); c.globalAlpha=b.done?.45:1; c.translate(x0,y); c.scale(1.6,1.6);
+    c.strokeStyle=b.color; c.lineWidth=2; c.lineCap='round'; c.stroke(new Path2D(bracket(h/1.6))); c.restore();
+    c.save(); c.globalAlpha=b.done?.45:1; c.textAlign='right'; c.fillStyle=b.color;
+    const tr=fmt(b.s)+' – '+fmt(b.e); c.font='600 24px '+F; const tw=c.measureText(tr).width;
+    if(h>=rh*0.9||!(b.text||'').trim()) { c.globalAlpha*=.7; c.fillText(tr,W-P,y+h/2); c.globalAlpha=b.done?.45:1; }
+    const showT=(h>=rh*0.9||!(b.text||'').trim()), maxW=W-P-lx-(showT?tw+24:0);
+    const text=(b.text||'').trim();
+    if(text){
+      const fs=Math.max(22,Math.min(34,h*.75)); c.font='600 '+fs+'px '+F; c.textAlign='left';
+      const lh=fs*1.2, maxL=Math.max(1,Math.floor((h-6)/lh)); const words=text.split(/\s+/), lines=[]; let cur='';
+      for(const w of words){ const t=cur?cur+' '+w:w; if(c.measureText(t).width<=maxW||!cur)cur=t; else{lines.push(cur);cur=w} } if(cur)lines.push(cur);
+      if(lines.length>maxL){ lines.length=maxL; let l=lines[maxL-1]; while(l.length>1&&c.measureText(l+'…').width>maxW)l=l.slice(0,-1); lines[maxL-1]=l+'…'; }
+      const y0=y+h/2-(lines.length-1)*lh/2;
+      lines.forEach((l,i)=>{ const ly=y0+i*lh; c.fillText(l,lx,ly); if(b.done){ c.fillRect(lx,ly,Math.min(maxW,c.measureText(l).width),2.5); } });
+    }
+    c.restore();
+  });
+  // footer
+  c.textAlign='center'; c.fillStyle='#3a3c42'; c.font='600 24px '+F; try{c.letterSpacing='6px'}catch(e){} c.fillText('86,400 SECONDS',W/2,HT-62); try{c.letterSpacing='0px'}catch(e){}
+  return cv;
+}
+async function saveImage(){
+  select(null); document.activeElement?.blur?.();
+  const cv=snapshot(), d=view, name='24-'+d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'.png';
+  const blob=await new Promise(r=>cv.toBlob(r,'image/png'));
+  if(!blob){toast('Could not save');return;}
+  const file=new File([blob],name,{type:'image/png'});
+  try{ if(navigator.canShare&&navigator.canShare({files:[file]})){ await navigator.share({files:[file]}); return; } }
+  catch(e){ if(e&&e.name==='AbortError')return; }
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000); toast('Saved image');
+}
+$('#saveBtn').onclick=saveImage;
 
 /* ---------- intro ---------- */
 const intro=$('#intro'); let finished=false;
